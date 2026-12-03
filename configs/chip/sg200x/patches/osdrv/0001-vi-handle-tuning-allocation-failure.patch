@@ -1,0 +1,47 @@
+diff -uNr a/interdrv/vi/chip/cv181x/vi.c b/interdrv/vi/chip/cv181x/vi.c
+--- a/interdrv/vi/chip/cv181x/vi.c	2026-12-03 22:31:50.077535577 +0800
++++ b/interdrv/vi/chip/cv181x/vi.c	2026-12-03 22:31:50.169537797 +0800
+@@ -3054,7 +3054,9 @@
+ 
+ 	_vi_mempool_reset();
+ 
+-	vi_tuning_buf_setup(ctx);
++	rc = vi_tuning_buf_setup(ctx);
++	if (rc)
++		return rc;
+ 	vi_tuning_buf_clear(ctx);
+ 
+ 	isp_reset(&vdev->ctx);
+@@ -6131,6 +6133,8 @@
+ 		u32 size;
+ 
+ 		rc = vi_tuning_buf_setup(ctx);
++		if (rc)
++			break;
+ 
+ 		tun_addr = vi_get_tuning_buf_addr(&size);
+ 
+diff -uNr a/interdrv/vi/chip/cv181x/vip/vi_tun_ip_ctrl.c b/interdrv/vi/chip/cv181x/vip/vi_tun_ip_ctrl.c
+--- a/interdrv/vi/chip/cv181x/vip/vi_tun_ip_ctrl.c	2026-12-03 22:31:50.085535770 +0800
++++ b/interdrv/vi/chip/cv181x/vip/vi_tun_ip_ctrl.c	2026-12-03 22:31:50.165537700 +0800
+@@ -255,7 +255,8 @@
+ 
+ 		tuning_buf_pool[i].memory = kzalloc(total_size, GFP_KERNEL | __GFP_RETRY_MAYFAIL);
+ 		if (!tuning_buf_pool[i].memory) {
+-			vi_pr(VI_ERR, "tuning_buf pool alloc ion size(%u) fail\n", total_size);
++			vi_pr(VI_ERR, "tuning_buf pool allocation size(%u) failed\n", total_size);
++			continue;
+ 		}
+ 		tuning_buf_pool[i].total_size = total_size;
+ 		tuning_buf_pool[i].is_allocated = 0;
+@@ -323,6 +324,10 @@
+ 	static struct cvi_vip_isp_fe_cfg *fe_cfg[ISP_PRERAW_VIRT_MAX] = {NULL};
+ 
+ 	vi_tuning_mempool_init(ctx);
++	for (i = 0; i < ISP_PRERAW_VIRT_MAX; i++) {
++		if (ctx->isp_pipe_enable[i] && !tuning_buf_pool[i].memory)
++			return -ENOMEM;
++	}
+ 	// vi_tuning_mempool_clear(ctx);
+ 
+ 	for (i = 0; i < ISP_PRERAW_VIRT_MAX; i++) {
