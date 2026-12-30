@@ -994,6 +994,7 @@ $(BUILDDIR)/image-customize-stamp: $(BUILDDIR)/image-addons-stamp $(BUILDDIR)/li
 		'Suites: $(DEB_DISTRO)' \
 		'Components: $(DEB_COMPONENTS_FULL)' \
 		'Signed-By: $(DEB_KEYRING)' \
+		'' \
 		> /rootfs/tmp/install/debian.sources
 	@if [ "$(DEB_UPDATES_URL)" != "" ]; then \
 		printf '%s\n' \
