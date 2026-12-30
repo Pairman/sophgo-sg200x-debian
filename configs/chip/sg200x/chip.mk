@@ -921,10 +921,15 @@ $(BUILDDIR)/image-configure-stamp: $(BUILDDIR)/image-prepare-stamp $(BUILDDIR)/l
 	@echo "$(COLOUR_GREEN)Configuring Image for $(BOARD)$(END_COLOUR)"
 	@$(eval KERNEL_DEB_ARCH=$(shell grep -m1 '^Architecture: ' $(KERNEL_OUTPUT_DIR)/debian/control | cut -d ' ' -f 2))
 	@mkdir -p /rootfs/tmp/install/
-	@cp -v /usr/bin/qemu-$(QEMU_ARCH)-static /rootfs/tmp/install/
 	@cp -v /configs/chip/$(CHIP_FAMILY)/config_rootfs.sh /rootfs/tmp/install/
-	@[ $(DEB_ARCH) = $(KERNEL_DEB_ARCH) ] || chroot /rootfs/ /tmp/install/qemu-$(QEMU_ARCH)-static /usr/bin/dpkg --add-architecture $(KERNEL_DEB_ARCH)
-	@chroot /rootfs/ /tmp/install/qemu-$(QEMU_ARCH)-static /bin/sh /tmp/install/config_rootfs.sh
+	@if [ -e /usr/bin/qemu-$(QEMU_ARCH)-static ]; then \
+		cp -v /usr/bin/qemu-$(QEMU_ARCH)-static /rootfs/tmp/install/ && \
+		[ $(DEB_ARCH) = $(KERNEL_DEB_ARCH) ] || chroot /rootfs/ /tmp/install/qemu-$(QEMU_ARCH)-static /usr/bin/dpkg --add-architecture $(KERNEL_DEB_ARCH) && \
+		chroot /rootfs/ /tmp/install/qemu-$(QEMU_ARCH)-static /bin/sh /tmp/install/config_rootfs.sh ; \
+	else \
+		[ $(DEB_ARCH) = $(KERNEL_DEB_ARCH) ] || chroot /rootfs/ /usr/bin/dpkg --add-architecture $(KERNEL_DEB_ARCH) && \
+		chroot /rootfs/ /bin/sh /tmp/install/config_rootfs.sh ; \
+	fi
 	@umount /rootfs/proc || true
 	@umount /rootfs/sys || true
 	@umount /rootfs/run || true
@@ -940,6 +945,7 @@ $(BUILDDIR)/image-addons-stamp: $(IMAGE_ADDONS_STAMP_DEP)
 	@echo "$(COLOUR_GREEN)Packaging board-support-$(CHIP_FAMILY) for $(BOARD)$(END_COLOUR)"
 	@$(eval KERNEL_DEB_ARCH=$(shell grep -m1 '^Architecture: ' $(KERNEL_OUTPUT_DIR)/debian/control | cut -d ' ' -f 2))
 	@$(eval BOARD_SUPPORT_PACKAGE_DIR=$(BUILDDIR)/package/board-support-$(BOARD)-$(VARIANT)-$(BSPVERSION))
+	@$(eval PYVERSION=$(shell chroot /rootfs python3 --version | cut -d ' ' -f 2 | cut -d '.' -f 1-2))
 	@mkdir -p $(BOARD_SUPPORT_PACKAGE_DIR)
 	@cp -r /builder/deb/board-support-sg200x/* $(BOARD_SUPPORT_PACKAGE_DIR)/
 	@mkdir -pv $(BOARD_SUPPORT_PACKAGE_DIR)/usr/share/doc/board-support-$(BOARD)-$(VARIANT)/
@@ -955,6 +961,7 @@ $(BUILDDIR)/image-addons-stamp: $(IMAGE_ADDONS_STAMP_DEP)
 	@if [ -f /rootfs/tmp/install/systemd-enable ]; then \
 		echo "systemctl enable `cat /rootfs/tmp/install/systemd-enable | tr -d '\n'`" >> $(BOARD_SUPPORT_PACKAGE_DIR)/DEBIAN/postinst ; \
 	fi
+	@sed -i 's|python3\.13|python$(PYVERSION)|g' $(BOARD_SUPPORT_PACKAGE_DIR)/DEBIAN/postinst
 	@chmod +x $(BOARD_SUPPORT_PACKAGE_DIR)/DEBIAN/postinst
 	@cd $(BUILDDIR)/package/ && dpkg-deb --build board-support-$(BOARD)-$(VARIANT)-$(BSPVERSION) board-support-$(BOARD)-$(VARIANT)_$(BSPVERSION)_$(DEB_ARCH).deb
 	@cp $(BUILDDIR)/package/board-support-$(BOARD)-$(VARIANT)_$(BSPVERSION)_$(DEB_ARCH).deb /output/
@@ -988,6 +995,15 @@ $(BUILDDIR)/image-customize-stamp: $(BUILDDIR)/image-addons-stamp $(BUILDDIR)/li
 		'Components: $(DEB_COMPONENTS_FULL)' \
 		'Signed-By: $(DEB_KEYRING)' \
 		> /rootfs/tmp/install/debian.sources
+	@if [ "$(DEB_UPDATES_URL)" != "" ]; then \
+		printf '%s\n' \
+			'Types: deb' \
+			'URIs: $(DEB_UPDATES_URL)' \
+			'Suites: $(DEB_DISTRO)-updates' \
+			'Components: $(DEB_COMPONENTS_FULL)' \
+			'Signed-By: $(DEB_KEYRING)' \
+			>> /rootfs/tmp/install/debian.sources; \
+	fi
 	@printf '%s\n' \
 		'Types: deb' \
 		'URIs: $(USER_DEB_URL)/deb' \
@@ -998,7 +1014,12 @@ $(BUILDDIR)/image-customize-stamp: $(BUILDDIR)/image-addons-stamp $(BUILDDIR)/li
 	@cp -v /usr/bin/qemu-$(QEMU_ARCH)-static /rootfs/tmp/install/
 	@cp -v /configs/chip/$(CHIP_FAMILY)/setup_rootfs.sh /rootfs/tmp/install/
 	@cp -v $(BUILDDIR)/public-key.asc /rootfs/tmp/install/
-	@chroot /rootfs/ /tmp/install/qemu-$(QEMU_ARCH)-static /bin/sh /tmp/install/setup_rootfs.sh
+	@if [ -e /usr/bin/qemu-$(QEMU_ARCH)-static ]; then \
+		cp -v /usr/bin/qemu-$(QEMU_ARCH)-static /rootfs/tmp/install/ && \
+		chroot /rootfs/ /tmp/install/qemu-$(QEMU_ARCH)-static /bin/sh /tmp/install/setup_rootfs.sh ; \
+	else \
+		chroot /rootfs/ /bin/sh /tmp/install/setup_rootfs.sh ; \
+	fi
 	@rm -rf /rootfs/tmp/install/
 	@umount /rootfs/proc || true 
 	@umount /rootfs/sys || true 
@@ -1040,6 +1061,7 @@ $(BUILDDIR)/image-dev-uninstall-stamp: $(BUILDDIR)/image-dev-list-stamp
 	@chroot /rootfs apt-get install -y $(IMAGE_LIBS_DEPENDS)
 	@chroot /rootfs apt-get remove --purge -y $(IMAGE_DEV_DEPENDS)
 	@chroot /rootfs apt-get autoremove --purge -y
+	@chroot /rootfs apt-get install -y $(IMAGE_LIBS_DEPENDS)
 	@umount /rootfs/proc || true
 	@chroot /rootfs apt-get clean
 	@touch $@

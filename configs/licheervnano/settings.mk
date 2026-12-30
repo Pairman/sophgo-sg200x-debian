@@ -41,6 +41,7 @@ IMAGE_ADDITIONS += "wifi-camera"
 endif
 endif
 IMAGE_ADDITIONS += "python3-dev"
+IMAGE_ADDITIONS += "python3-zipp"
 IMAGE_ADDITIONS += "python3-textual"
 IMAGE_ADDITIONS += "usb-device"
 IMAGE_ADDITIONS += "zram-config"
